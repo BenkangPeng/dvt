@@ -65,11 +65,11 @@ def _can_use_tensor_core_gqa(k_vt: VirtualTensorSpec, v_vt: VirtualTensorSpec, h
     return True, group
 
 
-def _determine_block_n(k_vt: VirtualTensorSpec, v_vt: VirtualTensorSpec) -> Tuple[int, bool]:
+def _determine_block_n(k_vt: VirtualTensorSpec, v_vt: VirtualTensorSpec, use_tc_gqa: bool) -> Tuple[int, bool]:
     for seg in list(k_vt.segments) + list(v_vt.segments):
         if isinstance(seg.indexing, IndirectPageIndexing):
             return seg.indexing.page_size, True
-    return 32, False
+    return (32 if use_tc_gqa else 64), False
 
 
 def _synthesize_triton_module_source(
@@ -350,8 +350,8 @@ def get_or_compile_virtual_sdpa_op(
     qk_dim = q_vt.virtual_shape[-1]
     v_dim = v_vt.valid_dim
     use_tc_gqa, gqa_group = _can_use_tensor_core_gqa(k_vt, v_vt, hq)
-    block_n, is_paged = _determine_block_n(k_vt, v_vt)
-    num_splits = 16 if use_tc_gqa else 32
+    block_n, is_paged = _determine_block_n(k_vt, v_vt, use_tc_gqa)
+    num_splits = 16
 
     q_perms = tuple(s.permute_12 for s in q_vt.segments)
     k_perms = tuple(s.permute_12 for s in k_vt.segments)
